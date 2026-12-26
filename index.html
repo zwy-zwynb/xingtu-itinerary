@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#172554">
+  <meta name="description" content="星途是一款轻巧的私人行程管理工具，支持添加行程、定时提醒和离线使用。">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="星途">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+  <title>星途 · 行程管家</title>
+</head>
+<body>
+  <svg class="svg-sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="4"/><path d="M8 3v4M16 3v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></symbol>
+    <symbol id="i-check-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V21H9.6v-.09A1.7 1.7 0 0 0 8.5 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.51-1H3v-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.51V3h4v.09A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.4 9c.14.6.66 1.04 1.27 1.04H21v4h-.09A1.7 1.7 0 0 0 19.4 15Z"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V4h6v2M19 6l-1 15H6L5 6M10 10v7M14 10v7"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7ZM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8Z"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.65 6.35l1.42-1.42"/></symbol>
+    <symbol id="i-briefcase" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="14" rx="3"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18M10 12v3h4v-3"/></symbol>
+    <symbol id="i-plane" viewBox="0 0 24 24"><path d="m21 3-6.5 18-3.2-7.3L4 10.5 21 3ZM11.3 13.7 21 3"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v4h16v-4"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4m0 0-4 4m4-4 4 4M4 20h16"/></symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4V5ZM15 9a4 4 0 0 1 0 6M18 6a8 8 0 0 1 0 12"/></symbol>
+  </svg>
+
+  <div class="app-shell">
+    <header class="app-header">
+      <div>
+        <p class="header-date" id="headerDate">今天</p>
+        <h1>从容安排每一程</h1>
+      </div>
+      <button class="icon-button" id="settingsButton" type="button" aria-label="打开设置">
+        <svg><use href="#i-settings"/></svg>
+      </button>
+    </header>
+
+    <main class="main-content">
+      <section class="hero-card" aria-label="今日行程概览">
+        <div class="hero-orb hero-orb-one"></div>
+        <div class="hero-orb hero-orb-two"></div>
+        <div class="hero-copy">
+          <span class="hero-label"><svg><use href="#i-sun"/></svg> 今日行程</span>
+          <h2 id="todaySummary">今天暂无安排</h2>
+          <p id="nextTripText">给自己留一点自由时间吧</p>
+        </div>
+        <div class="progress-ring" id="progressRing" style="--progress: 0deg">
+          <div class="progress-ring-inner">
+            <strong id="progressPercent">0%</strong>
+            <span>已完成</span>
+          </div>
+        </div>
+      </section>
+
+      <button class="notify-banner" id="notifyBanner" type="button" hidden>
+        <svg><use href="#i-bell"/></svg>
+        <span id="notifyBannerText">系统通知未开启，到点无法全屏提醒</span>
+        <strong>去开启</strong>
+      </button>
+
+      <section class="list-section">
+        <div class="section-heading">
+          <div>
+            <h2 id="listTitle">接下来的安排</h2>
+            <p id="listSubtitle">按时间顺序排列</p>
+          </div>
+          <span class="count-badge" id="tripCount">0 项</span>
+        </div>
+
+        <div class="search-box" id="searchBox">
+          <svg><use href="#i-search"/></svg>
+          <input id="searchInput" type="search" placeholder="搜索行程、地点或备注" autocomplete="off">
+        </div>
+
+        <div class="trip-list" id="tripList"></div>
+        <div class="empty-state" id="emptyState" hidden>
+          <div class="empty-icon"><svg><use href="#i-calendar"/></svg></div>
+          <h3 id="emptyTitle">今天还没有行程</h3>
+          <p id="emptyText">点击下方按钮，添加你的第一项安排。</p>
+        </div>
+      </section>
+    </main>
+
+    <button class="add-fab" id="addButton" type="button">
+      <svg><use href="#i-plus"/></svg>
+      <span>添加行程</span>
+    </button>
+
+    <nav class="bottom-nav" aria-label="主要导航">
+      <button class="nav-item active" type="button" data-view="today">
+        <svg><use href="#i-calendar"/></svg><span>今天</span>
+      </button>
+      <button class="nav-item" type="button" data-view="all">
+        <svg><use href="#i-list"/></svg><span>全部</span>
+      </button>
+      <button class="nav-item" type="button" data-view="completed">
+        <svg><use href="#i-check-circle"/></svg><span>已完成</span>
+      </button>
+    </nav>
+  </div>
+
+  <div class="modal-backdrop" id="tripModal" hidden>
+    <section class="bottom-sheet trip-sheet" role="dialog" aria-modal="true" aria-labelledby="formTitle">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <div>
+          <p class="sheet-eyebrow">安排一段新旅程</p>
+          <h2 id="formTitle">添加行程</h2>
+        </div>
+        <button class="icon-button subtle" id="closeFormButton" type="button" aria-label="关闭">
+          <svg><use href="#i-close"/></svg>
+        </button>
+      </div>
+
+      <form id="tripForm" novalidate>
+        <label class="field">
+          <span>要做什么？</span>
+          <input id="titleInput" name="title" type="text" maxlength="60" placeholder="例如：去机场接朋友" required>
+        </label>
+
+        <div class="field-row">
+          <label class="field">
+            <span>日期</span>
+            <input id="dateInput" name="date" type="date" required>
+          </label>
+          <label class="field">
+            <span>时间</span>
+            <input id="timeInput" name="time" type="time" required>
+          </label>
+        </div>
+        <div class="date-quick" role="group" aria-label="快速选择日期">
+          <button class="date-chip" type="button" data-day-offset="0">今天</button>
+          <button class="date-chip" type="button" data-day-offset="1">明天</button>
+          <button class="date-chip" type="button" data-day-offset="2">后天</button>
+        </div>
+
+        <label class="field">
+          <span>重复</span>
+          <select id="repeatInput" name="repeat">
+            <option value="none">不重复</option>
+            <option value="daily">每天重复</option>
+          </select>
+        </label>
+
+        <fieldset class="category-field">
+          <legend>行程类型</legend>
+          <div class="category-options" id="categoryOptions">
+            <label class="category-option"><input type="radio" name="category" value="work" checked><span><svg><use href="#i-briefcase"/></svg>工作</span></label>
+            <label class="category-option"><input type="radio" name="category" value="personal"><span><svg><use href="#i-spark"/></svg>生活</span></label>
+            <label class="category-option"><input type="radio" name="category" value="travel"><span><svg><use href="#i-plane"/></svg>出行</span></label>
+            <label class="category-option"><input type="radio" name="category" value="health"><span><svg><use href="#i-heart"/></svg>健康</span></label>
+          </div>
+        </fieldset>
+
+        <label class="field">
+          <span>地点 <em>选填</em></span>
+          <div class="input-with-icon">
+            <svg><use href="#i-pin"/></svg>
+            <input id="locationInput" name="location" type="text" maxlength="80" placeholder="添加地点，方便出发前确认">
+          </div>
+        </label>
+
+        <label class="field">
+          <span>备注 <em>选填</em></span>
+          <textarea id="noteInput" name="note" rows="3" maxlength="300" placeholder="需要准备什么？还有什么要记住的？"></textarea>
+        </label>
+
+        <label class="field">
+          <span>提前提醒</span>
+          <select id="reminderInput" name="reminder">
+            <option value="0">准时提醒</option>
+            <option value="5">提前 5 分钟</option>
+            <option value="10" selected>提前 10 分钟</option>
+            <option value="30">提前 30 分钟</option>
+            <option value="60">提前 1 小时</option>
+            <option value="120">提前 2 小时</option>
+            <option value="-1">不提醒</option>
+          </select>
+        </label>
+
+        <div class="form-actions">
+          <button class="secondary-button" id="cancelFormButton" type="button">取消</button>
+          <button class="primary-button" type="submit">保存行程</button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <div class="modal-backdrop reminder-backdrop" id="reminderModal" hidden>
+    <section class="reminder-card" role="alertdialog" aria-modal="true" aria-labelledby="reminderTitle">
+      <div class="reminder-top">
+        <div class="reminder-icon"><svg><use href="#i-bell"/></svg></div>
+        <span class="reminder-kicker">行程提醒</span>
+      </div>
+      <p class="reminder-time" id="reminderTime">现在</p>
+      <h2 id="reminderTitle">行程即将开始</h2>
+      <div class="reminder-details" id="reminderDetails"></div>
+      <div class="reminder-actions">
+        <button class="secondary-button" id="snoozeButton" type="button">10 分钟后提醒</button>
+        <button class="primary-button" id="completeReminderButton" type="button">标记完成</button>
+      </div>
+      <p class="reminder-footnote">到点会全屏弹出提醒，完成或稍后提醒后才能关闭</p>
+    </section>
+  </div>
+
+  <div class="modal-backdrop" id="settingsModal" hidden>
+    <section class="bottom-sheet settings-sheet" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <div>
+          <p class="sheet-eyebrow">让提醒更可靠</p>
+          <h2 id="settingsTitle">设置</h2>
+        </div>
+        <button class="icon-button subtle" id="closeSettingsButton" type="button" aria-label="关闭设置">
+          <svg><use href="#i-close"/></svg>
+        </button>
+      </div>
+
+      <div class="settings-group">
+        <div class="setting-row">
+          <div class="setting-icon"><svg><use href="#i-bell"/></svg></div>
+          <div class="setting-copy"><strong>系统通知</strong><span id="notificationStatus">尚未开启</span></div>
+          <button class="small-button" id="notificationButton" type="button">开启</button>
+        </div>
+        <div class="setting-row">
+          <div class="setting-icon"><svg><use href="#i-volume"/></svg></div>
+          <div class="setting-copy"><strong>提醒声音</strong><span>弹窗时播放轻柔提示音</span></div>
+          <button class="toggle active" id="soundToggle" type="button" role="switch" aria-checked="true" aria-label="提醒声音"><span></span></button>
+        </div>
+        <button class="setting-action" id="testReminderButton" type="button">
+          <span><svg><use href="#i-spark"/></svg>测试一次行程提醒</span>
+          <svg><use href="#i-chevron"/></svg>
+        </button>
+      </div>
+
+      <div class="settings-group">
+        <div class="settings-section-title">软件更新</div>
+        <label class="field update-repo-field">
+          <span>GitHub 更新仓库</span>
+          <input id="updateRepoInput" type="text" placeholder="用户名/仓库名" autocomplete="off" autocapitalize="none" spellcheck="false">
+        </label>
+        <button class="setting-action" id="checkUpdateButton" type="button">
+          <span><svg><use href="#i-download"/></svg>检查软件更新</span>
+          <svg><use href="#i-chevron"/></svg>
+        </button>
+        <p class="update-status" id="updateStatus">正在读取版本信息</p>
+      </div>
+
+      <div class="settings-group">
+        <div class="settings-section-title">数据管理</div>
+        <button class="setting-action" id="exportButton" type="button">
+          <span><svg><use href="#i-download"/></svg>导出行程备份</span>
+          <svg><use href="#i-chevron"/></svg>
+        </button>
+        <button class="setting-action" id="importButton" type="button">
+          <span><svg><use href="#i-upload"/></svg>导入行程备份</span>
+          <svg><use href="#i-chevron"/></svg>
+        </button>
+        <button class="setting-action danger" id="clearCompletedButton" type="button">
+          <span><svg><use href="#i-trash"/></svg>清除已完成的行程</span>
+          <svg><use href="#i-chevron"/></svg>
+        </button>
+        <p class="data-summary" id="dataSummary">当前共 0 项行程</p>
+      </div>
+
+      <div class="privacy-note">
+        <strong>你的行程只保存在这台设备</strong>
+        <p>无需注册，不会上传。卸载或清除浏览器数据前，建议先导出备份。</p>
+      </div>
+    </section>
+  </div>
+
+  <div class="modal-backdrop" id="importModal" hidden>
+    <section class="bottom-sheet import-sheet" role="dialog" aria-modal="true" aria-labelledby="importTitle">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <div>
+          <p class="sheet-eyebrow">从备份恢复行程</p>
+          <h2 id="importTitle">导入备份</h2>
+        </div>
+        <button class="icon-button subtle" id="closeImportButton" type="button" aria-label="关闭导入">
+          <svg><use href="#i-close"/></svg>
+        </button>
+      </div>
+
+      <div class="import-body">
+        <label class="import-file-button" for="importFileInput">
+          <svg><use href="#i-upload"/></svg>
+          <span>选择 .json 备份文件</span>
+        </label>
+        <input id="importFileInput" type="file" accept=".json,application/json,text/plain" hidden>
+        <p class="import-file-name" id="importFileName">未选择文件，也可以在下方粘贴备份内容</p>
+
+        <label class="field">
+          <span>备份内容 <em>JSON</em></span>
+          <textarea id="importTextInput" rows="5" placeholder="打开导出的备份文件，全选复制后粘贴到这里"></textarea>
+        </label>
+        <p class="import-hint" id="importHint">导入前会先检查备份内容。合并只补充当前不存在的行程，不会改动已有安排；覆盖会用备份替换当前全部行程。</p>
+        <div class="form-actions import-actions">
+          <button class="secondary-button" id="importReplaceButton" type="button">覆盖现有</button>
+          <button class="primary-button" id="importMergeButton" type="button">合并导入</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

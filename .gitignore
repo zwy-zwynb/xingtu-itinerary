@@ -1,0 +1,8 @@
+# 本地环境与构建产物
+android/local.properties
+android/.gradle/
+android/build/
+android/app/build/
+*.apk
+test-shots/
+.DS_Store
