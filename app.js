@@ -183,6 +183,23 @@ function escapeHtml(value = "") {
   })[character]);
 }
 
+function formatDuration(ms) {
+  const totalMinutes = Math.max(1, Math.floor(ms / 60000));
+  const days = Math.floor(totalMinutes / 1440);
+  const hours = Math.floor((totalMinutes % 1440) / 60);
+  const minutes = totalMinutes % 60;
+  if (days > 0) return `${days} 天${hours ? ` ${hours} 小时` : ""}`;
+  if (hours > 0) return `${hours} 小时${minutes ? ` ${minutes} 分钟` : ""}`;
+  return `${minutes} 分钟`;
+}
+
+function reminderStatusText(trip, dateKey, now = Date.now()) {
+  const scheduled = tripDateOn(trip, dateKey).getTime();
+  if (now > scheduled + 60000) return `已超时 ${formatDuration(now - scheduled)}`;
+  if (now >= scheduled) return "已到开始时间";
+  return "现在可以准备了";
+}
+
 function makeId() {
   return window.crypto?.randomUUID?.() || `trip-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
@@ -353,10 +370,18 @@ function renderOverview() {
   $("#todaySummary").textContent = remaining ? `今天还有 ${remaining} 项安排` : todayTrips.length ? "今天的安排都完成了" : "今天暂无安排";
   if (nextTrip) {
     const diff = tripDateOn(nextTrip, today).getTime() - now;
-    const minutes = Math.max(0, Math.round(diff / 60000));
-    const timeText = diff <= 0 ? "已到时间" : minutes < 60 ? `${minutes} 分钟后` : `${Math.floor(minutes / 60)} 小时后`;
-    $("#nextTripText").textContent = `下一站 · ${nextTrip.time} ${nextTrip.title}`;
-    $("#nextTripText").title = diff <= 0 ? "已到时间" : `${timeText}开始`;
+    if (diff < -60000) {
+      $("#nextTripText").textContent = `已超时 · ${nextTrip.time} ${nextTrip.title}`;
+      $("#nextTripText").title = `已超时 ${formatDuration(-diff)}`;
+    } else if (diff <= 0) {
+      $("#nextTripText").textContent = `即将开始 · ${nextTrip.time} ${nextTrip.title}`;
+      $("#nextTripText").title = "已到开始时间";
+    } else {
+      const minutes = Math.max(1, Math.round(diff / 60000));
+      const timeText = minutes < 60 ? `${minutes} 分钟后` : `${Math.floor(minutes / 60)} 小时后`;
+      $("#nextTripText").textContent = `下一站 · ${nextTrip.time} ${nextTrip.title}`;
+      $("#nextTripText").title = `${timeText}开始`;
+    }
   } else if (todayTrips.length && completed === todayTrips.length) {
     $("#nextTripText").textContent = "做得很好，留一点时间给自己。";
   } else {
@@ -614,7 +639,7 @@ function handleSubmit(event) {
       const sdk = typeof native.getAndroidSdk === "function" ? Number(native.getAndroidSdk()) : 0;
       if (sdk >= 33 && !localStorage.getItem("xingtu.notif.autoAsked")) {
         localStorage.setItem("xingtu.notif.autoAsked", "1");
-        showToast("请允许系统通知，到点才能全屏提醒你", 3600);
+        showToast("请允许系统通知，到点才能提醒你", 3600);
         requestNotificationPermission();
       } else {
         showToast("行程已保存，但系统通知未开启，到点无法提醒", 3600);
@@ -663,6 +688,8 @@ function openSettings() {
   updateDataSummary();
   $("#settingsModal").hidden = false;
   document.body.classList.add("modal-open");
+  const sheet = $("#settingsModal .bottom-sheet");
+  if (sheet) sheet.scrollTop = 0;
 }
 
 function updateDataSummary() {
@@ -691,25 +718,25 @@ function updateNotificationUI() {
     const enabled = native.areNotificationsEnabled();
     const exactOk = typeof native.canScheduleExactAlarms !== "function" || native.canScheduleExactAlarms();
     const fullScreenOk = typeof native.canUseFullScreenIntent !== "function" || native.canUseFullScreenIntent();
-    footnote.textContent = "到点会全屏弹出提醒，完成或稍后提醒后才能关闭";
+    footnote.textContent = "锁屏或熄屏时全屏弹出；亮屏时顶部横幅提醒，点按通知回到本页。完成或稍后提醒后才能关闭";
     let bannerMessage = "";
     if (!enabled) {
       status.textContent = "已被系统关闭，到点将无法提醒";
       button.textContent = "去开启";
       button.disabled = false;
-      bannerMessage = "系统通知未开启，到点无法全屏提醒";
+      bannerMessage = "系统通知未开启，到点无法提醒";
     } else if (!exactOk) {
-      status.textContent = "还需要允许「闹钟和提醒」才能准时弹窗";
+      status.textContent = "还需要允许「闹钟和提醒」才能准时提醒";
       button.textContent = "去设置";
       button.disabled = false;
-      bannerMessage = "还需允许「闹钟和提醒」，才能准时弹窗";
+      bannerMessage = "还需允许「闹钟和提醒」，才能准时提醒";
     } else if (!fullScreenOk) {
-      status.textContent = "还需要允许「全屏通知」才能全屏弹窗";
+      status.textContent = "还需要允许「全屏通知」才能在锁屏时全屏弹窗";
       button.textContent = "去设置";
       button.disabled = false;
-      bannerMessage = "还需允许「全屏通知」，才能全屏弹窗";
+      bannerMessage = "还需允许「全屏通知」，才能在锁屏时全屏弹窗";
     } else {
-      status.textContent = "已开启，到点会全屏弹窗提醒";
+      status.textContent = "已开启：锁屏时全屏弹出，亮屏时顶部横幅提醒";
       button.textContent = "已开启";
       button.disabled = true;
     }
@@ -809,6 +836,15 @@ function saveUpdateRepository() {
 }
 
 let pendingUpdateCheckMode = "manual";
+let deferredAutoUpdate = null;
+
+function flushDeferredAutoUpdate() {
+  if (!deferredAutoUpdate) return;
+  if (state.activeReminderId || state.reminderQueue.length || !$("#reminderModal").hidden) return;
+  const result = deferredAutoUpdate;
+  deferredAutoUpdate = null;
+  handleUpdateResult(result, "auto");
+}
 
 function handleUpdateResult(result, mode) {
   const status = $("#updateStatus");
@@ -835,6 +871,10 @@ function handleUpdateResult(result, mode) {
   status.textContent = `发现新版本 ${result.version}`;
   status.classList.remove("error");
   if (mode === "auto" && sessionStorage.getItem("xingtu.updatePrompted") === result.version) return;
+  if (mode === "auto" && (state.activeReminderId || state.reminderQueue.length || !$("#reminderModal").hidden)) {
+    deferredAutoUpdate = result;
+    return;
+  }
   const notes = result.notes || "修复问题并提升稳定性";
   const confirmed = window.confirm(`发现新版本 ${result.version}\n\n${notes}\n\n是否下载并安装？`);
   if (!confirmed) return;
@@ -854,6 +894,15 @@ function handleUpdateResult(result, mode) {
     status.classList.add("error");
   }
 }
+
+window.xingtuOnUpdatePermissionNeeded = function () {
+  const status = $("#updateStatus");
+  if (status) {
+    status.classList.remove("error");
+    status.textContent = "更新已下载。请在系统设置中允许「星途」安装未知应用，返回后会自动继续安装。";
+  }
+  showToast("请在系统设置中允许星途安装未知应用", 3600);
+};
 
 window.xingtuOnUpdateDownloaded = function (version) {
   const status = $("#updateStatus");
@@ -965,14 +1014,33 @@ function sendSystemNotification(trip) {
   }
 }
 
-function setNativeReminderActive(active) {
+function setNativeReminderActive(active, trip = null) {
   if (!isNativeApp()) return;
-  if (typeof window.XingtuNative.setReminderActive !== "function") return;
+  const nativeBridge = window.XingtuNative;
   try {
-    window.XingtuNative.setReminderActive(Boolean(active));
+    if (typeof nativeBridge.setActiveReminder === "function") {
+      if (active && trip) {
+        const body = [trip.time, trip.location, trip.note].filter(Boolean).join(" · ") || "请打开星途处理行程提醒";
+        nativeBridge.setActiveReminder(true, String(trip.id || ""), String(trip.title || "行程提醒"), body);
+      } else {
+        nativeBridge.setActiveReminder(false, "", "", "");
+      }
+      return;
+    }
+    if (typeof nativeBridge.setReminderActive === "function") {
+      nativeBridge.setReminderActive(Boolean(active));
+    }
   } catch {
     // Older native shells do not expose this switch.
   }
+}
+
+function sortReminderQueue() {
+  state.reminderQueue.sort((a, b) => {
+    if (a === "test-reminder") return 1;
+    if (b === "test-reminder") return -1;
+    return ((a && a.dueAt) || 0) - ((b && b.dueAt) || 0);
+  });
 }
 
 function consumePendingReminder() {
@@ -992,7 +1060,8 @@ function consumePendingReminder() {
   if (state.reminderQueue.some((entry) => entry && entry !== "test-reminder" && entry.id === trip.id)) return;
   setTripReminded(trip, dateKey, true);
   saveTrips();
-  state.reminderQueue.push({ id: trip.id, date: dateKey });
+  state.reminderQueue.push({ id: trip.id, date: dateKey, dueAt: tripDateOn(trip, dateKey).getTime() });
+  sortReminderQueue();
   showNextReminder();
 }
 
@@ -1015,10 +1084,11 @@ function checkReminders() {
       : baseReminderTime;
     if (reminderTime <= now) {
       setTripReminded(trip, dateKey, true);
-      state.reminderQueue.push({ id: trip.id, date: dateKey });
+      state.reminderQueue.push({ id: trip.id, date: dateKey, dueAt: tripDateOn(trip, dateKey).getTime() });
     }
   });
   if (state.reminderQueue.length) {
+    sortReminderQueue();
     saveTrips();
     showNextReminder();
   }
@@ -1037,19 +1107,25 @@ function showNextReminder() {
     showNextReminder();
     return;
   }
+  const toast = $("#toast");
+  if (toast) {
+    clearTimeout(state.toastTimer);
+    toast.classList.remove("show");
+  }
   state.activeReminderId = trip.id;
   state.activeReminderDate = dateKey;
   const category = categories[trip.category] || categories.personal;
+  const statusText = reminderStatusText(trip, dateKey);
   $("#reminderTime").textContent = `${relativeDateLabel(dateKey)} ${trip.time}`;
   $("#reminderTitle").textContent = trip.title;
   $("#reminderDetails").innerHTML = `
     ${trip.location ? `<div class="reminder-detail">${icon("i-pin")}<span>${escapeHtml(trip.location)}</span></div>` : ""}
     ${trip.note ? `<div class="reminder-detail">${icon("i-list")}<span>${escapeHtml(trip.note)}</span></div>` : ""}
-    <div class="reminder-detail">${icon(category.icon)}<span>${escapeHtml(category.label)}行程${trip.repeat === "daily" ? " · 每天重复" : ""} · 现在可以准备了</span></div>
+    <div class="reminder-detail">${icon(category.icon)}<span>${escapeHtml(category.label)}行程${trip.repeat === "daily" ? " · 每天重复" : ""} · ${escapeHtml(statusText)}</span></div>
   `;
   $("#reminderModal").hidden = false;
   document.body.classList.add("modal-open");
-  setNativeReminderActive(true);
+  setNativeReminderActive(true, trip);
   playReminderSound();
   sendSystemNotification(trip);
 }
@@ -1061,7 +1137,10 @@ function closeActiveReminder() {
   state.testReminder = null;
   document.body.classList.remove("modal-open");
   setNativeReminderActive(false);
-  setTimeout(showNextReminder, 250);
+  setTimeout(() => {
+    showNextReminder();
+    setTimeout(flushDeferredAutoUpdate, 300);
+  }, 250);
 }
 
 function snoozeReminder() {
@@ -1112,8 +1191,22 @@ function testReminder() {
 }
 
 function exportTrips() {
-  const data = JSON.stringify({ app: "星途行程管家", version: 1, exportedAt: new Date().toISOString(), trips: state.trips }, null, 2);
-  const filename = `星途行程备份-${toDateKey()}.json`;
+  const now = new Date();
+  const data = JSON.stringify({ app: "星途行程管家", version: 1, exportedAt: now.toISOString(), trips: state.trips }, null, 2);
+  const filename = `星途行程备份-${toDateKey(now)}-${pad(now.getHours())}${pad(now.getMinutes())}.json`;
+  if (isNativeApp() && typeof window.XingtuNative.saveBackup === "function") {
+    try {
+      const saved = JSON.parse(window.XingtuNative.saveBackup(data, filename));
+      if (saved && saved.status === "ok") {
+        showToast(`备份已保存到「${saved.location}」`, 3600);
+      } else {
+        showToast((saved && saved.message) || "导出失败，请稍后再试", 3600);
+      }
+    } catch {
+      showToast("导出失败，请稍后再试", 3200);
+    }
+    return;
+  }
   if (isNativeApp() && typeof window.XingtuNative.shareBackup === "function") {
     try {
       window.XingtuNative.shareBackup(data, filename);
@@ -1143,6 +1236,8 @@ function openImportModal() {
   setImportHint("导入前会先检查备份内容。合并只补充当前不存在的行程，不会改动已有安排；覆盖会用备份替换当前全部行程。");
   $("#importModal").hidden = false;
   document.body.classList.add("modal-open");
+  const sheet = $("#importModal .bottom-sheet");
+  if (sheet) sheet.scrollTop = 0;
 }
 
 function closeImportModal() {
@@ -1325,12 +1420,34 @@ window.xingtuOnPermissionResult = function () {
   updateNotificationUI();
 };
 
+window.xingtuOnReminderIntent = function () {
+  checkReminders();
+};
+
+window.xingtuHandleBack = function () {
+  if (!$("#reminderModal").hidden || state.activeReminderId) return true;
+  if (!$("#importModal").hidden) {
+    closeImportModal();
+    return true;
+  }
+  if (!$("#tripModal").hidden) {
+    closeForm();
+    return true;
+  }
+  if (!$("#settingsModal").hidden) {
+    closeSettings();
+    return true;
+  }
+  return false;
+};
+
 window.xingtuOnResume = function () {
   updateNotificationUI();
   if (!$("#reminderModal").hidden) return;
   render();
   checkReminders();
   if (!$("#settingsModal").hidden) updateUpdateUI();
+  flushDeferredAutoUpdate();
 };
 
 function registerServiceWorker() {
