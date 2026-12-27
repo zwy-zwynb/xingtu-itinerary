@@ -9,7 +9,10 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.Signature;
 import android.net.Uri;
+import android.provider.Settings;
 import android.os.Build;
 import android.os.Environment;
 import android.os.Handler;
@@ -50,6 +53,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class UpdateManager {
     private static final String TAG = "XingtuUpdate";
     private static final String PREFS = "xingtu_update";
+    private static final String PENDING_INSTALL_KEY = "pending_install_path";
+    private static final String PENDING_INSTALL_VERSION_KEY = "pending_install_version";
     private static final String API_URL = "https://api.github.com/repos/";
 
     // 国内可直连的 GitHub 代理前缀，用于更新检查和安装包下载加速。
@@ -232,6 +237,11 @@ public final class UpdateManager {
                 return error("更新正在下载中，请稍候");
             }
             final Context appContext = context.getApplicationContext();
+            appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .edit()
+                    .remove(PENDING_INSTALL_KEY)
+                    .remove(PENDING_INSTALL_VERSION_KEY)
+                    .apply();
             File directory = appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
             if (directory == null) {
                 downloadRunning.set(false);
@@ -491,7 +501,7 @@ public final class UpdateManager {
                     Log.w(TAG, "final sha256 mismatch actual=" + actual + " expected=" + expectedSha);
                     return "更新包校验失败，已阻止安装";
                 }
-                return null;
+                return validateApkMetadata(context, file, version);
             } catch (Exception exception) {
                 return "更新包校验失败，请重试";
             } finally {
@@ -501,24 +511,118 @@ public final class UpdateManager {
         return validateApkMetadata(context, file, version);
     }
 
+    @SuppressWarnings("deprecation")
     private static String validateApkMetadata(Context context, File file, String version) {
         try {
-            PackageInfo info = context.getPackageManager().getPackageArchiveInfo(file.getAbsolutePath(), 0);
+            PackageManager packageManager = context.getPackageManager();
+            int flags = Build.VERSION.SDK_INT >= 28
+                    ? PackageManager.GET_SIGNING_CERTIFICATES
+                    : PackageManager.GET_SIGNATURES;
+            PackageInfo info = packageManager.getPackageArchiveInfo(file.getAbsolutePath(), flags);
             if (info == null) return "更新包格式无效";
             if (!context.getPackageName().equals(info.packageName)) return "更新包签名应用不匹配";
             if (info.versionName == null || info.versionName.isEmpty()) return "更新包版本信息无效";
+            if (version != null && !version.isEmpty() && !cleanVersion(version).equals(cleanVersion(info.versionName))) {
+                return "更新包版本与发布信息不一致";
+            }
+            PackageInfo current = packageManager.getPackageInfo(context.getPackageName(), flags);
+            List<String> archiveSigners = signerDigests(info);
+            List<String> currentSigners = signerDigests(current);
+            boolean matched = false;
+            for (String signer : archiveSigners) {
+                if (currentSigners.contains(signer)) {
+                    matched = true;
+                    break;
+                }
+            }
+            if (!matched) return "更新包签名与当前应用不一致，已阻止安装";
             return null;
         } catch (Exception exception) {
             return "更新包格式无效";
         }
     }
 
-    private static void notifyDownloadSuccess(final Context context, final String version, File file, Handler mainHandler) {
+    @SuppressWarnings("deprecation")
+    private static List<String> signerDigests(PackageInfo info) {
+        List<String> digests = new ArrayList<>();
+        if (info == null) return digests;
+        Signature[] signatures = null;
+        try {
+            if (Build.VERSION.SDK_INT >= 28 && info.signingInfo != null) {
+                signatures = info.signingInfo.hasMultipleSigners()
+                        ? info.signingInfo.getApkContentsSigners()
+                        : info.signingInfo.getSigningCertificateHistory();
+            }
+        } catch (Exception ignored) {
+        }
+        if (signatures == null) signatures = info.signatures;
+        if (signatures == null) return digests;
+        for (Signature signature : signatures) {
+            if (signature == null) continue;
+            try {
+                MessageDigest digest = MessageDigest.getInstance("SHA-256");
+                digests.add(toHex(digest.digest(signature.toByteArray())));
+            } catch (Exception ignored) {
+            }
+        }
+        return digests;
+    }
+
+    private static boolean needsInstallPermission(Context context) {
+        if (Build.VERSION.SDK_INT < 26) return false;
+        try {
+            return !context.getPackageManager().canRequestPackageInstalls();
+        } catch (Exception exception) {
+            return false;
+        }
+    }
+
+    private static void notifyDownloadSuccess(final Context context, final String version, final File file, final Handler mainHandler) {
+        if (MainActivity.isForeground() && Build.VERSION.SDK_INT >= 26 && needsInstallPermission(context)) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .edit()
+                    .putString(PENDING_INSTALL_KEY, file.getAbsolutePath())
+                    .putString(PENDING_INSTALL_VERSION_KEY, version)
+                    .apply();
+            MainActivity.dispatchUpdateJs("window.xingtuOnUpdatePermissionNeeded && window.xingtuOnUpdatePermissionNeeded("
+                    + JSONObject.quote(version) + ");");
+            mainHandler.post(new Runnable() {
+                @Override
+                public void run() {
+                    Toast.makeText(context, "请允许星途安装未知应用，返回后自动继续安装", Toast.LENGTH_LONG).show();
+                    try {
+                        Intent settingsIntent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + context.getPackageName()))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        context.startActivity(settingsIntent);
+                    } catch (Exception exception) {
+                        Toast.makeText(context, "请到系统设置中允许星途安装未知应用", Toast.LENGTH_LONG).show();
+                    }
+                }
+            });
+            return;
+        }
+        launchInstaller(context, version, file, mainHandler, MainActivity.isForeground());
+    }
+
+    public static void resumePendingInstall(Context context) {
+        if (context == null) return;
+        SharedPreferences preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String path = preferences.getString(PENDING_INSTALL_KEY, "");
+        if (path == null || path.isEmpty()) return;
+        if (Build.VERSION.SDK_INT >= 26 && needsInstallPermission(context)) return;
+        String version = preferences.getString(PENDING_INSTALL_VERSION_KEY, "");
+        File file = new File(path);
+        preferences.edit().remove(PENDING_INSTALL_KEY).remove(PENDING_INSTALL_VERSION_KEY).apply();
+        if (!file.exists()) return;
+        launchInstaller(context, version, file, new Handler(Looper.getMainLooper()), MainActivity.isForeground());
+    }
+
+    private static void launchInstaller(final Context context, final String version, final File file, Handler mainHandler, boolean foreground) {
         final Uri contentUri = ApkFileProvider.getUriForFile(context, file);
         final Intent installIntent = new Intent(Intent.ACTION_VIEW)
                 .setDataAndType(contentUri, "application/vnd.android.package-archive")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        if (MainActivity.isForeground()) {
+        if (foreground) {
             MainActivity.dispatchUpdateJs("window.xingtuOnUpdateDownloaded && window.xingtuOnUpdateDownloaded("
                     + JSONObject.quote(version) + ");");
             mainHandler.post(new Runnable() {

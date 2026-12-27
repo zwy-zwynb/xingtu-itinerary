@@ -26,6 +26,11 @@ public final class ReminderScheduler {
     private static final String KEY_REMINDERS = "reminders_json";
     private static final String CHANNEL_ID = "trip_reminders";
     private static final String ACTION_REMIND = "com.xingtu.itinerary.REMIND";
+    private static final String ACTIVE_NOTIFICATION_ID = "__xingtu_active_reminder__";
+    private static final String KEY_ACTIVE_FLAG = "active_reminder_flag";
+    private static final String KEY_ACTIVE_TRIP_ID = "active_reminder_trip_id";
+    private static final String KEY_ACTIVE_TITLE = "active_reminder_title";
+    private static final String KEY_ACTIVE_BODY = "active_reminder_body";
 
     private ReminderScheduler() {
     }
@@ -43,6 +48,44 @@ public final class ReminderScheduler {
         String json = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_REMINDERS, "[]");
         cancelStoredAlarms(context, json);
         scheduleAll(context, json);
+    }
+
+    public static void setActive(Context context, boolean active, String tripId, String title, String body) {
+        SharedPreferences preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        if (active) {
+            preferences.edit()
+                    .putBoolean(KEY_ACTIVE_FLAG, true)
+                    .putString(KEY_ACTIVE_TRIP_ID, tripId == null ? "" : tripId)
+                    .putString(KEY_ACTIVE_TITLE, (title == null || title.isEmpty()) ? "行程提醒" : title)
+                    .putString(KEY_ACTIVE_BODY, body == null ? "" : body)
+                    .apply();
+        } else {
+            preferences.edit()
+                    .remove(KEY_ACTIVE_FLAG)
+                    .remove(KEY_ACTIVE_TRIP_ID)
+                    .remove(KEY_ACTIVE_TITLE)
+                    .remove(KEY_ACTIVE_BODY)
+                    .apply();
+            cancelNotification(context, ACTIVE_NOTIFICATION_ID.hashCode());
+        }
+    }
+
+    public static void showActiveOnBackground(Context context) {
+        SharedPreferences preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        if (!preferences.getBoolean(KEY_ACTIVE_FLAG, false)) return;
+        String tripId = preferences.getString(KEY_ACTIVE_TRIP_ID, "");
+        String title = preferences.getString(KEY_ACTIVE_TITLE, "行程提醒");
+        String body = preferences.getString(KEY_ACTIVE_BODY, "");
+        postReminder(context, ACTIVE_NOTIFICATION_ID, tripId, title, body, true);
+    }
+
+    public static void hideActiveOnForeground(Context context) {
+        cancelNotification(context, ACTIVE_NOTIFICATION_ID.hashCode());
+    }
+
+    private static void cancelNotification(Context context, int id) {
+        NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (manager != null) manager.cancel(id);
     }
 
     private static void scheduleAll(Context context, String json) {
@@ -224,13 +267,17 @@ public final class ReminderScheduler {
     }
 
     private static void showNotification(Context context, String id, String tripId, String title, String body) {
+        postReminder(context, id, tripId, title, body, false);
+    }
+
+    private static void postReminder(Context context, String id, String tripId, String title, String body, boolean activeReminder) {
         createNotificationChannel(context);
         NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager == null) return;
 
         String reminderTripId = (tripId == null || tripId.isEmpty()) ? id : tripId;
         Intent launchIntent = new Intent(context, MainActivity.class)
-                .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 .putExtra("trip_id", reminderTripId);
         PendingIntent contentIntent = PendingIntent.getActivity(
                 context,
@@ -249,7 +296,7 @@ public final class ReminderScheduler {
                 .setContentTitle(title == null ? "行程提醒" : title)
                 .setContentText(body == null ? "请查看你的行程安排" : body)
                 .setStyle(new Notification.BigTextStyle().bigText(body == null ? title : body))
-                .setAutoCancel(true)
+                .setAutoCancel(!activeReminder)
                 .setOngoing(true)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setPriority(Notification.PRIORITY_HIGH)

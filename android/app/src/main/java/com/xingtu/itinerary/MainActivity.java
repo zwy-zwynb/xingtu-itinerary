@@ -150,6 +150,9 @@ public class MainActivity extends Activity {
         if (tripId != null && !tripId.isEmpty()) {
             pendingReminderId = tripId;
             wakeForReminder();
+            if (webView != null) {
+                webView.evaluateJavascript("window.xingtuOnReminderIntent && window.xingtuOnReminderIntent();", null);
+            }
         }
     }
 
@@ -183,14 +186,20 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         foregroundInstance = this;
+        ReminderScheduler.hideActiveOnForeground(getApplicationContext());
         if (webView != null) {
             webView.evaluateJavascript("window.xingtuOnResume && window.xingtuOnResume();", null);
         }
+        UpdateManager.resumePendingInstall(this);
     }
 
     @Override
     protected void onPause() {
         if (foregroundInstance == this) foregroundInstance = null;
+        if (reminderActive) {
+            // 用户按 Home 或切到其他应用时保留不可滑除的提醒通知；锁屏/熄屏会全屏弹出，亮屏会再次横幅提示。
+            ReminderScheduler.showActiveOnBackground(getApplicationContext());
+        }
         super.onPause();
     }
 
@@ -200,6 +209,24 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "请先完成行程或选择稍后提醒", Toast.LENGTH_SHORT).show();
             return;
         }
+        if (webView == null) {
+            performDefaultBack();
+            return;
+        }
+        webView.evaluateJavascript(
+                "(function(){try{return window.xingtuHandleBack ? window.xingtuHandleBack() : false;}catch(e){return false;}})()",
+                new ValueCallback<String>() {
+                    @Override
+                    public void onReceiveValue(String value) {
+                        boolean handled = "true".equals(value) || "\"true\"".equals(value);
+                        if (!handled) performDefaultBack();
+                    }
+                }
+        );
+    }
+
+    private void performDefaultBack() {
+        if (isFinishing()) return;
         if (webView != null && webView.canGoBack()) {
             webView.goBack();
         } else {
@@ -314,6 +341,22 @@ public class MainActivity extends Activity {
                 @Override
                 public void run() {
                     reminderActive = active;
+                    if (active) {
+                        wakeForReminder();
+                    } else {
+                        clearWakeFlags();
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void setActiveReminder(final boolean active, final String tripId, final String title, final String body) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    reminderActive = active;
+                    ReminderScheduler.setActive(getApplicationContext(), active, tripId, title, body);
                     if (active) {
                         wakeForReminder();
                     } else {
@@ -440,6 +483,11 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public int getAndroidSdk() {
             return Build.VERSION.SDK_INT;
+        }
+
+        @JavascriptInterface
+        public String saveBackup(String json, String filename) {
+            return BackupExporter.saveBackup(getApplicationContext(), json, filename);
         }
 
         @JavascriptInterface
